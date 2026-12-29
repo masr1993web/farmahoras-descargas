@@ -1,0 +1,152 @@
+name: Instaladores
+
+# Solo a mano. No usa ninguna clave: publica con el permiso propio de este repositorio.
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar esta versión
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: instaladores
+
+defaults:
+  run:
+    working-directory: programa
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx electron-builder --win nsis --x64 --publish never
+      - name: Comprobar versión y origen de las actualizaciones
+        shell: bash
+        run: |
+          numero=$(node -p "require('./package.json').version")
+          grep -qx "version: $numero" salida/latest.yml
+          grep -q 'repo: farmahoras-descargas' salida/win-unpacked/resources/app-update.yml
+          [ "$(sed -n 's/^sha512: //p' salida/latest.yml)" = "$(openssl dgst -sha512 -binary salida/FarmaHoras-Instalador.exe | base64 -w0)" ]
+      - name: Actualizar la versión publicada a esta sin perder datos
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $anterior = Join-Path $env:RUNNER_TEMP 'FarmaHoras-anterior.exe'
+          Invoke-WebRequest 'https://github.com/${{ github.repository }}/releases/latest/download/FarmaHoras-Instalador.exe' -OutFile $anterior
+          Start-Process $anterior -ArgumentList '/S' -Wait
+          $enlace = Join-Path ([Environment]::GetFolderPath('Desktop')) 'FarmaHoras.lnk'
+          $destino = (New-Object -ComObject WScript.Shell).CreateShortcut($enlace).TargetPath
+          $antes = (Get-Item $destino).VersionInfo.ProductVersion
+          $numero = node -p "require('./package.json').version"
+          Write-Host "$antes -> $numero"
+          if ($antes.StartsWith($numero)) { throw 'La versión publicada ya es esta' }
+          node pruebas/actualizacion.cjs $destino salida $numero
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path $enlace)) { throw 'Se ha perdido el acceso directo' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publicar-windows
+          path: |
+            programa/salida/FarmaHoras-Instalador.exe
+            programa/salida/FarmaHoras-Instalador.exe.blockmap
+            programa/salida/latest.yml
+          if-no-files-found: error
+          retention-days: 3
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx electron-builder --mac dmg --universal --publish never
+      - name: Comprobar versión
+        run: |
+          numero=$(node -p "require('./package.json').version")
+          grep -qx "version: $numero" salida/latest-mac.yml
+          [ "$(sed -n 's/^sha512: //p' salida/latest-mac.yml)" = "$(openssl dgst -sha512 -binary salida/FarmaHoras-Mac.dmg | base64 | tr -d '\n')" ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publicar-mac
+          path: |
+            programa/salida/FarmaHoras-Mac.dmg
+            programa/salida/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 3
+
+  mac-probar:
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { maquina: macos-latest, tipo: arm64 }
+          - { maquina: macos-26-intel, tipo: x86_64 }
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: publicar-mac
+          path: programa/mac
+      - name: Instalar y revisar la firma
+        env:
+          TIPO: ${{ matrix.tipo }}
+        run: |
+          [ "$(uname -m)" = "$TIPO" ]
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg mac/FarmaHoras-Mac.dmg
+          [ -L /tmp/dmg/Applications ]
+          cp -R /tmp/dmg/FarmaHoras.app /Applications/
+          hdiutil detach /tmp/dmg
+          programa=/Applications/FarmaHoras.app
+          grep -q 'repo: farmahoras-descargas' "$programa/Contents/Resources/app-update.yml"
+          lipo "$programa/Contents/MacOS/FarmaHoras" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict --verbose=2 "$programa"
+          codesign -dv "$programa" 2>&1 | grep Signature=adhoc
+          copia=$(mktemp -d)/FarmaHoras.app
+          cp -R "$programa" "$copia"
+          xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$copia"
+          spctl --assess --type execute -vv "$copia" 2>&1 | tee /tmp/spctl || true
+          grep -q rejected /tmp/spctl
+          ! grep -qiE 'invalid|sealed|damaged|modified' /tmp/spctl
+      - name: Abrirlo, crear una cuenta y volver a entrar
+        run: node pruebas/mac.cjs /Applications/FarmaHoras.app/Contents/MacOS/FarmaHoras ../captura.png
+
+  publicar:
+    needs: [windows, mac-probar]
+    if: inputs.publicar && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: programa/salida
+          pattern: publicar-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numero=$(node -p "require('./package.json').version")
+          cd salida
+          gh release create "v$numero" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "FarmaHoras $numero" \
+            --notes "Windows: FarmaHoras-Instalador.exe. Mac: FarmaHoras-Mac.dmg." \
+            FarmaHoras-Instalador.exe FarmaHoras-Instalador.exe.blockmap latest.yml FarmaHoras-Mac.dmg latest-mac.yml

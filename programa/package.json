@@ -1,0 +1,71 @@
+{
+  "name": "farmahoras",
+  "productName": "FarmaHoras",
+  "version": "0.5.2",
+  "private": true,
+  "description": "Cuadrante anual de turnos para farmacias",
+  "author": "FarmaHoras",
+  "main": "main.cjs",
+  "build": {
+    "appId": "com.masr.farmahoras",
+    "directories": {
+      "output": "salida",
+      "buildResources": "recursos"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "archivos.cjs",
+      "actualizador.cjs",
+      "drive.cjs",
+      "web/**/*"
+    ],
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
+    "win": {
+      "icon": "recursos/icono.png"
+    },
+    "mac": {
+      "icon": "recursos/icono.png",
+      "category": "public.app-category.business",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "CFBundleDevelopmentRegion": "es",
+        "NSDocumentsFolderUsageDescription": "FarmaHoras guarda ahí las copias de seguridad de tus cuadrantes."
+      }
+    },
+    "dmg": {
+      "title": "FarmaHoras",
+      "artifactName": "FarmaHoras-Mac.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FarmaHoras",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "artifactName": "FarmaHoras-Instalador.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "masr1993web",
+      "repo": "farmahoras-descargas"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
