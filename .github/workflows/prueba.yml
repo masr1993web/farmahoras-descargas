@@ -1,0 +1,13 @@
+name: Prueba
+on: workflow_dispatch
+permissions: {}
+jobs:
+  prueba:
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [ubuntu-latest, windows-latest, macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 2
+    steps:
+      - run: echo funciona
