@@ -1,0 +1,13 @@
+name: Prueba
+on: workflow_dispatch
+permissions: {}
+jobs:
+  prueba:
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [macos-14, macos-15, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 2
+    steps:
+      - run: uname -m
