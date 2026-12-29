@@ -5,9 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       publicar:
-        description: Publicar esta versión
-        type: boolean
-        default: false
+        description: Qué publicar. «windows» deja el Mac en la versión anterior; «mac» completa después esa misma versión
+        type: choice
+        options: ['no', todo, windows, mac]
+        default: 'no'
 
 permissions:
   contents: read
@@ -20,6 +21,7 @@ defaults:
 
 jobs:
   windows:
+    if: inputs.publicar != 'mac'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -64,6 +66,7 @@ jobs:
 
   # En uno de Intel porque los de Apple escasean; el programa sale para los dos.
   mac:
+    if: inputs.publicar != 'windows'
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -132,7 +135,7 @@ jobs:
 
   publicar:
     needs: [windows, mac-probar]
-    if: inputs.publicar && github.ref == 'refs/heads/main'
+    if: inputs.publicar == 'todo' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -151,3 +154,50 @@ jobs:
           gh release create "v$numero" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "FarmaHoras $numero" \
             --notes "Windows: FarmaHoras-Instalador.exe. Mac: FarmaHoras-Mac.dmg." \
             FarmaHoras-Instalador.exe FarmaHoras-Instalador.exe.blockmap latest.yml FarmaHoras-Mac.dmg latest-mac.yml
+
+  # Los enlaces fijos y el aviso de los Mac siguen llevando a la versión anterior.
+  publicar-windows:
+    needs: windows
+    if: inputs.publicar == 'windows' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: programa/salida
+          name: publicar-windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numero=$(node -p "require('./package.json').version")
+          cd salida
+          gh release download -R "$GITHUB_REPOSITORY" -p FarmaHoras-Mac.dmg -p latest-mac.yml
+          mac=$(sed -n 's/^version: //p' latest-mac.yml)
+          [ "$(sed -n 's/^sha512: //p' latest-mac.yml)" = "$(openssl dgst -sha512 -binary FarmaHoras-Mac.dmg | base64 -w0)" ]
+          gh release create "v$numero" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "FarmaHoras $numero" \
+            --notes "Windows: FarmaHoras-Instalador.exe. Mac: FarmaHoras-Mac.dmg, de momento con la versión $mac." \
+            FarmaHoras-Instalador.exe FarmaHoras-Instalador.exe.blockmap latest.yml FarmaHoras-Mac.dmg latest-mac.yml
+
+  publicar-mac:
+    needs: mac-probar
+    if: inputs.publicar == 'mac' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: programa/salida
+          name: publicar-mac
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numero=$(node -p "require('./package.json').version")
+          cd salida
+          # El aviso va al final, cuando el archivo nuevo ya está.
+          gh release upload "v$numero" -R "$GITHUB_REPOSITORY" --clobber FarmaHoras-Mac.dmg
+          gh release upload "v$numero" -R "$GITHUB_REPOSITORY" --clobber latest-mac.yml
+          gh release edit "v$numero" -R "$GITHUB_REPOSITORY" --notes "Windows: FarmaHoras-Instalador.exe. Mac: FarmaHoras-Mac.dmg."
