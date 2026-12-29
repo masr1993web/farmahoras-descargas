@@ -14,9 +14,9 @@ ipcRenderer.on('cerrar', async () => {
 
 contextBridge.exposeInMainWorld('farmahoras', {
   ...Object.fromEntries([
-    'cuentas', 'guardarCuenta', 'copias', 'leerCopia', 'guardarCopia', 'borrarCopia', 'carpetas',
+    'cuentas', 'guardarCuenta', 'borrarCuenta', 'papelera', 'guardarEnPapelera', 'quitarDePapelera', 'copias', 'leerCopia', 'guardarCopia', 'borrarCopia', 'carpetas',
     'elegirSegundaCarpeta', 'quitarSegundaCarpeta', 'drives', 'usarDrive', 'instalarDrive', 'abrirCarpetaCopias', 'guardarPDF',
-    'estadoActualizacion', 'actualizar',
+    'estadoActualizacion', 'buscarActualizacion', 'actualizar', 'recordarSesion', 'sesionRecordada', 'olvidarSesion',
   ].map((c) => [c, llamar(c)])),
   confirmar: (mensaje) => ipcRenderer.sendSync('confirmar', mensaje),
   avisar: (mensaje) => { ipcRenderer.sendSync('avisar', mensaje); },

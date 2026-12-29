@@ -7,7 +7,7 @@ const MANUAL = process.platform === 'darwin';
 const DESCARGA_MAC = 'https://github.com/masr1993web/farmahoras-descargas/releases/latest/download/FarmaHoras-Mac.dmg';
 
 /**
- * Mira al abrir si hay una versión nueva. Nunca descarga ni instala sin que el
+ * Mira al abrir, y cuando se le pide, si hay una versión nueva. Nunca descarga ni instala sin que el
  * usuario lo pida. `avisar(estado)` recibe { fase, version?, porcentaje?, mensaje?, manual? }.
  */
 function crearActualizador({ avisar, prepararCierre, urlPruebas }) {
@@ -29,13 +29,13 @@ function crearActualizador({ avisar, prepararCierre, urlPruebas }) {
 
   return {
     estado: () => estado,
-    /** Sin internet o sin versión nueva no se dice nada: la app se usa igual. */
+    /** Devuelve si hay una versión nueva, y entonces la avisa. Falla si no ha podido mirarlo. */
     async buscar() {
-      if (!app.isPackaged) return;
-      try {
-        const r = await autoUpdater.checkForUpdates();
-        if (r?.isUpdateAvailable) poner({ fase: 'disponible', version: r.updateInfo.version, manual: MANUAL });
-      } catch { /* se vuelve a mirar la próxima vez que se abra */ }
+      if (enMarcha) return true;
+      const r = app.isPackaged && await autoUpdater.checkForUpdates();
+      if (!r) throw new Error('No se ha podido buscar.');
+      if (r.isUpdateAvailable && !enMarcha) poner({ fase: 'disponible', version: r.updateInfo.version, manual: MANUAL });
+      return r.isUpdateAvailable;
     },
     async actualizar() {
       if (enMarcha || !['disponible', 'error'].includes(estado.fase)) return;

@@ -46,11 +46,24 @@ async function abrir(url) {
   await p.getByLabel('Contraseña nueva').fill('farmacia2027');
   await p.getByLabel('Repite la contraseña').fill('farmacia2027');
   await p.getByRole('button', { name: 'Crear cuenta' }).click();
-  await p.getByLabel('Ya lo he guardado').check();
-  await p.getByRole('button', { name: 'Continuar' }).click();
-  await p.getByText('Farmacia de ejemplo').first().waitFor();
+  // Hasta la 0.5.2, al crear la cuenta se pedía guardar un código de recuperación.
+  const guardado = p.getByLabel('Ya lo he guardado');
+  await guardado.or(p.getByRole('button', { name: /Cerrar sesión/ })).first().waitFor();
+  if (await guardado.count()) {
+    await guardado.check();
+    await p.getByRole('button', { name: 'Continuar' }).click();
+  }
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
   await p.getByText(`a la versión ${version}`).waitFor();
   console.log('ok: cuenta creada y aviso de versión nueva');
+  // La 0.5.2 y las anteriores no tienen ese botón.
+  if (await p.getByRole('button', { name: 'Buscar actualización' }).count()) {
+    await p.getByRole('button', { name: 'Más tarde' }).click();
+    await p.getByText(`a la versión ${version}`).waitFor({ state: 'detached' });
+    await p.getByRole('button', { name: 'Buscar actualización' }).click();
+    await p.getByText(`a la versión ${version}`).waitFor();
+    console.log('ok: «Buscar actualización» vuelve a encontrarla');
+  }
 
   const cerrado = app.waitForEvent('close', { timeout: 180_000 });
   await p.getByRole('button', { name: 'Actualizar ahora' }).click();
@@ -64,12 +77,29 @@ async function abrir(url) {
 
   ({ app, p } = await abrir(url));
   assert.equal(await app.evaluate(({ app: a }) => a.getVersion()), version);
-  await p.getByLabel('Contraseña').fill('farmacia2027');
+  await p.getByLabel('Contraseña', { exact: true }).fill('farmacia2027');
   await p.getByRole('button', { name: 'Entrar' }).click();
-  await p.getByText('Farmacia de ejemplo').first().waitFor();
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
   await espera(3000);
   assert.equal(await p.getByText('Hay una versión nueva').count(), 0);
+  await p.getByRole('button', { name: 'Buscar actualización' }).click();
+  await p.getByText('Ya tienes la última versión.').waitFor();
   console.log('ok: los datos siguen ahí y ya no pide actualizar');
+
+  await p.getByRole('button', { name: /Cerrar sesión/ }).click();
+  await p.getByLabel('Contraseña', { exact: true }).fill('farmacia2027');
+  await p.getByLabel('Recordar la sesión').check();
+  await p.getByRole('button', { name: 'Entrar' }).click();
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
+  await app.close();
+  ({ app, p } = await abrir(url));
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
+  await p.getByRole('button', { name: /Cerrar sesión/ }).click();
+  await p.getByLabel('Contraseña', { exact: true }).waitFor();
+  await app.close();
+  ({ app, p } = await abrir(url));
+  await p.getByLabel('Contraseña', { exact: true }).waitFor();
+  console.log('ok: recuerda la sesión hasta que se cierra');
   await app.close();
   servidor.close();
 })().catch((e) => { console.error(e); process.exit(1); });

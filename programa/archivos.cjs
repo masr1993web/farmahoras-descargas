@@ -28,10 +28,18 @@ const listar = (carpeta) => fs.readdir(carpeta).catch((e) => {
   throw e;
 });
 
+/** Los archivos `<id>.json` de una carpeta. */
+async function leerTodo(carpeta) {
+  const nombres = (await listar(carpeta)).filter((n) => n.endsWith('.json') && ID.test(n.slice(0, -5)));
+  return Promise.all(nombres.map(async (n) => ({ id: n.slice(0, -5), texto: await fs.readFile(path.join(carpeta, n), 'utf8') })));
+}
+
 /** Archivos de la app: cuentas en `datos`, copias en `copias` y, si se elige, en una segunda carpeta. */
 function crearArchivos({ datos, copias }) {
   const cuentas = path.join(datos, 'cuentas');
+  const papelera = path.join(datos, 'papelera');
   const ajustes = path.join(datos, 'carpetas.json');
+  const recordada = path.join(datos, 'sesion.json');
 
   async function segunda() {
     try {
@@ -42,11 +50,12 @@ function crearArchivos({ datos, copias }) {
   }
 
   return {
-    async cuentas() {
-      const nombres = (await listar(cuentas)).filter((n) => n.endsWith('.json') && ID.test(n.slice(0, -5)));
-      return Promise.all(nombres.map(async (n) => ({ id: n.slice(0, -5), texto: await fs.readFile(path.join(cuentas, n), 'utf8') })));
-    },
+    cuentas: () => leerTodo(cuentas),
     guardarCuenta: (id, texto) => escribir(path.join(cuentas, `${exigir(ID, id)}.json`), texto),
+    borrarCuenta: (id) => fs.rm(path.join(cuentas, `${exigir(ID, id)}.json`), { force: true }),
+    papelera: () => leerTodo(papelera),
+    guardarEnPapelera: (id, texto) => escribir(path.join(papelera, `${exigir(ID, id)}.json`), texto),
+    quitarDePapelera: (id) => fs.rm(path.join(papelera, `${exigir(ID, id)}.json`), { force: true }),
     copias: async () => (await listar(copias)).filter((n) => COPIA.test(n)),
     leerCopia: (nombre) => fs.readFile(path.join(copias, exigir(COPIA, nombre)), 'utf8'),
     async guardarCopia(nombre, texto) {
@@ -64,6 +73,17 @@ function crearArchivos({ datos, copias }) {
     /** En la segunda carpeta no se borra nada: es la red de seguridad. */
     borrarCopia: (nombre) => fs.rm(path.join(copias, exigir(COPIA, nombre)), { force: true }),
     carpetas: async () => ({ principal: copias, segunda: await segunda() }),
+    /** Sesión recordada: la llave llega ya cifrada por el sistema. No va nunca en las copias. */
+    guardarSesion: (id, llave) => escribir(recordada, JSON.stringify({ id: exigir(ID, id), llave })),
+    async leerSesion() {
+      try {
+        const { id, llave } = JSON.parse(await fs.readFile(recordada, 'utf8'));
+        return { id: exigir(ID, id), llave };
+      } catch {
+        return null;
+      }
+    },
+    borrarSesion: () => fs.rm(recordada, { force: true }),
     ponerSegunda: (carpeta) => escribir(ajustes, JSON.stringify({ segunda: carpeta })),
   };
 }

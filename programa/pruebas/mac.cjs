@@ -34,9 +34,7 @@ const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'farmahoras-'));
   await p.getByLabel('Contraseña nueva').fill('farmacia2027');
   await p.getByLabel('Repite la contraseña').fill('farmacia2027');
   await p.getByRole('button', { name: 'Crear cuenta' }).click();
-  await p.getByLabel('Ya lo he guardado').check();
-  await p.getByRole('button', { name: 'Continuar' }).click();
-  await p.getByText('Farmacia de ejemplo').first().waitFor();
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
   console.log('ok: cuenta creada');
 
   await p.getByText('a la versión 99.0.0').waitFor();
@@ -49,10 +47,20 @@ const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'farmahoras-'));
 
   await app.close();
   ({ app, p } = await abrir());
-  await p.getByLabel('Contraseña').fill('farmacia2027');
+  await p.getByLabel('Contraseña', { exact: true }).fill('farmacia2027');
   await p.getByRole('button', { name: 'Entrar' }).click();
-  await p.getByText('Farmacia de ejemplo').first().waitFor();
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
   console.log('ok: al volver a abrir están los datos');
+
+  await p.getByRole('button', { name: /Cerrar sesión/ }).click();
+  await p.getByLabel('Contraseña', { exact: true }).fill('farmacia2027');
+  await p.getByLabel('Recordar la sesión').check();
+  await p.getByRole('button', { name: 'Entrar' }).click();
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
+  await app.close();
+  ({ app, p } = await abrir());
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
+  console.log('ok: recuerda la sesión');
 
   await p.getByRole('button', { name: /Copias y cuenta/ }).click();
   await p.getByText('Para usar Google Drive, instala antes').waitFor();

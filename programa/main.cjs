@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -93,11 +93,24 @@ function registrar(archivos, actualizador) {
   const responder = (canal, fn) => ipcMain.handle(canal, async (_ev, ...args) => {
     try { return { valor: await fn(...args) }; } catch (e) { return { error: e.message }; }
   });
-  for (const canal of ['cuentas', 'guardarCuenta', 'copias', 'leerCopia', 'guardarCopia', 'borrarCopia', 'carpetas']) {
+  for (const canal of ['cuentas', 'guardarCuenta', 'borrarCuenta', 'papelera', 'guardarEnPapelera', 'quitarDePapelera', 'copias', 'leerCopia', 'guardarCopia', 'borrarCopia', 'carpetas']) {
     responder(canal, archivos[canal]);
   }
   responder('estadoActualizacion', actualizador.estado);
+  responder('buscarActualizacion', actualizador.buscar);
   responder('actualizar', actualizador.actualizar);
+  // Windows o el Mac guardan la llave: otro usuario del ordenador no puede abrirla.
+  responder('recordarSesion', async (id, clave) => {
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Este ordenador no deja guardar la sesión de forma segura.');
+    await archivos.guardarSesion(id, (await safeStorage.encryptStringAsync(String(clave))).toString('base64'));
+  });
+  responder('sesionRecordada', async () => {
+    const guardada = await archivos.leerSesion();
+    if (!guardada) return null;
+    const { result } = await safeStorage.decryptStringAsync(Buffer.from(guardada.llave, 'base64'));
+    return { id: guardada.id, clave: result };
+  });
+  responder('olvidarSesion', archivos.borrarSesion);
   responder('elegirSegundaCarpeta', async () => {
     const r = await dialog.showOpenDialog(ventana, { title: 'Segunda carpeta para las copias', properties: ['openDirectory', 'createDirectory'] });
     if (!r.canceled && r.filePaths[0]) await archivos.ponerSegunda(r.filePaths[0]);
@@ -114,10 +127,11 @@ function registrar(archivos, actualizador) {
   });
   responder('instalarDrive', () => shell.openExternal('https://support.google.com/drive/answer/7329379?hl=es'));
   responder('quitarSegundaCarpeta', async () => { await archivos.ponerSegunda(null); return archivos.carpetas(); });
-  responder('abrirCarpetaCopias', async () => {
-    const { principal } = await archivos.carpetas();
-    await fs.mkdir(principal, { recursive: true });
-    await shell.openPath(principal);
+  responder('abrirCarpetaCopias', async (cual) => {
+    const { principal, segunda } = await archivos.carpetas();
+    if (cual !== 'segunda') await fs.mkdir(principal, { recursive: true });
+    const fallo = await shell.openPath(cual === 'segunda' ? segunda : principal);
+    if (fallo) throw new Error('No se ha podido abrir la carpeta. Comprueba que está conectada o, si es de Google Drive, que Drive está abierto.');
   });
   responder('guardarPDF', async (nombre) => {
     const r = await dialog.showSaveDialog(ventana, {
@@ -167,6 +181,6 @@ if (!app.requestSingleInstanceLock()) {
     }), actualizador);
     if (process.platform === 'darwin') ponerMenuMac();
     crearVentana();
-    void actualizador.buscar();
+    actualizador.buscar().catch(() => { /* sin internet la app se usa igual */ });
   });
 }
