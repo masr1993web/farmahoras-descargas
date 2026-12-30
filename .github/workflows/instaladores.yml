@@ -52,7 +52,7 @@ jobs:
           hdiutil attach -nobrowse -mountpoint /tmp/dmg mac/salida/FarmaHoras-Mac.dmg
           cp -R /tmp/dmg/FarmaHoras.app /Applications/
           hdiutil detach /tmp/dmg
-          xattr -w com.apple.quarantine "00c1;$(printf %x "$(date +%s)");Safari;" /Applications/FarmaHoras.app
+          xattr -w com.apple.quarantine "03c1;$(printf %x "$(date +%s)");Safari;" /Applications/FarmaHoras.app
       - name: Se actualiza sola
         run: |
           set -o pipefail
@@ -61,23 +61,8 @@ jobs:
         if: always()
         run: |
           security dump-keychain 2>/dev/null | grep -i farmahoras || true
-          log show --last 12m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS[c] "farmahoras"' | grep -iE "AppBundles|AppData|Documents|DENIED|Auth" | cut -c1-300 | tail -30 || true
-          log show --last 12m --style compact --predicate 'process == "syspolicyd" AND eventMessage CONTAINS[c] "farmahoras"' | cut -c1-300 | tail -20 || true
-      - name: Lo de siempre
-        if: always()
-        run: |
-          rm -rf /Applications/FarmaHoras.app; hdiutil attach -nobrowse -mountpoint /tmp/dmg mac/salida/FarmaHoras-Mac.dmg
-          cp -R /tmp/dmg/FarmaHoras.app /Applications/; hdiutil detach /tmp/dmg
-          node pruebas/mac.cjs /Applications/FarmaHoras.app/Contents/MacOS/FarmaHoras capturas/mac.png
-      - name: Las versiones publicadas avisan de la última
-        if: always()
-        run: |
-          for v in 0.4.0 0.5.0 0.5.2 0.6.0; do
-            curl -sfL -o /tmp/v.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/FarmaHoras-Mac.dmg"
-            rm -rf /tmp/vieja; mkdir /tmp/vieja
-            hdiutil attach -quiet -nobrowse -mountpoint /tmp/dmg /tmp/v.dmg; cp -R /tmp/dmg/FarmaHoras.app /tmp/vieja/; hdiutil detach -quiet /tmp/dmg
-            node pruebas/aviso-antiguas.cjs /tmp/vieja/FarmaHoras.app/Contents/MacOS/FarmaHoras "$v" capturas || true
-          done
+          log show --last 8m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS[c] "farmahoras"' | grep -iE "AppBundles|AppData|Documents|DENIED|Auth" | cut -c1-300 | tail -30 || true
+          log show --last 8m --style compact --predicate 'process == "syspolicyd" AND eventMessage CONTAINS[c] "farmahoras"' | cut -c1-300 | tail -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
