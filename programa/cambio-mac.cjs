@@ -132,4 +132,17 @@ function crearCambioMac({ ejecutable, id, comando = correr }) {
   };
 }
 
-module.exports = { crearCambioMac, rutas };
+/**
+ * Sin la firma de Apple, para el Mac cada versión es otro programa: al leer la llave que guardó la anterior
+ * se queda esperando la contraseña del Mac. Se borra antes, y basta con entrar en FarmaHoras una vez.
+ */
+async function estrenarLlavero({ datos, version, olvidarSesion, comando = correr }) {
+  const marca = path.join(datos, 'llavero.txt');
+  if (await fs.readFile(marca, 'utf8').catch(() => '') === version) return;
+  await olvidarSesion();
+  await comando('/usr/bin/security', ['delete-generic-password', '-s', 'FarmaHoras Safe Storage']).catch(() => { /* no había */ });
+  await fs.mkdir(datos, { recursive: true });
+  await fs.writeFile(marca, version);
+}
+
+module.exports = { crearCambioMac, estrenarLlavero, rutas };

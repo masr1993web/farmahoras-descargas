@@ -102,14 +102,11 @@ function hacerRota(numero) {
   p = await abrir();
   const dentro = p.getByRole('button', { name: /Cerrar sesión/ });
   const contrasena = p.getByLabel('Contraseña', { exact: true });
-  await dentro.or(contrasena).first().waitFor().catch(async (e) => { foto('4-atascado'); throw e; });
-  console.log('tras actualizar:', await dentro.count() ? 'sesión recordada' : 'pide la contraseña');
-  if (await contrasena.count()) {
-    await contrasena.fill('farmacia2027');
-    await p.getByLabel('Recordar la sesión').check();
-    await p.getByRole('button', { name: 'Entrar' }).click();
-  }
-  await dentro.waitFor().catch(async (e) => { foto('5-atascado'); throw e; });
+  // Si el Mac pidiera su propia contraseña para el llavero, se quedaría aquí parado.
+  await contrasena.fill('farmacia2027');
+  await p.getByLabel('Recordar la sesión').check();
+  await p.getByRole('button', { name: 'Entrar' }).click();
+  await dentro.waitFor();
   await p.getByRole('button', { name: 'Buscar actualización' }).click();
   await p.getByText('Ya tienes la última versión.').waitFor();
   console.log('ok: los datos siguen ahí y ya no pide actualizar');
@@ -124,8 +121,8 @@ function hacerRota(numero) {
   foto('6-vuelta-atras');
   await cerrar();
   p = await abrir();
-  await dentroDe(p);
-  console.log('ok: tras la vuelta atrás los datos siguen ahí');
+  await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
+  console.log('ok: tras la vuelta atrás siguen los datos y la sesión recordada');
   await cerrar();
   servidor.close();
   process.exit(0);
@@ -134,7 +131,3 @@ function hacerRota(numero) {
   console.error('versión:', instalada(), 'abiertos:', abiertos(), 'restos:', restos());
   process.exit(1);
 });
-
-async function dentroDe(p) {
-  await p.getByRole('button', { name: /Cerrar sesión/ }).or(p.getByLabel('Contraseña', { exact: true })).first().waitFor();
-}
