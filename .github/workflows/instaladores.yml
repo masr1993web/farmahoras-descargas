@@ -54,6 +54,15 @@ jobs:
           node pruebas/actualizacion.cjs $destino salida $numero
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not (Test-Path $enlace)) { throw 'Se ha perdido el acceso directo' }
+          node pruebas/ordenadores.cjs $destino capturas
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-windows
+          path: programa/capturas
+          if-no-files-found: ignore
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: publicar-windows
@@ -132,6 +141,15 @@ jobs:
           ! grep -qiE 'invalid|sealed|damaged|modified' /tmp/spctl
       - name: Abrirlo, crear una cuenta y volver a entrar
         run: node pruebas/mac.cjs /Applications/FarmaHoras.app/Contents/MacOS/FarmaHoras ../captura.png
+      - name: La misma farmacia en dos ordenadores, y el código del móvil
+        run: node pruebas/ordenadores.cjs /Applications/FarmaHoras.app/Contents/MacOS/FarmaHoras capturas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-mac-${{ matrix.tipo }}
+          path: programa/capturas
+          if-no-files-found: ignore
+          retention-days: 3
 
   publicar:
     needs: [windows, mac-probar]
