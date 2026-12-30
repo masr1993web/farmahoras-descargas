@@ -173,7 +173,9 @@ if (!app.requestSingleInstanceLock()) {
     const actualizador = crearActualizador({
       avisar: (e) => ventana?.webContents.send('actualizacion', e),
       prepararCierre,
+      cancelarCierre: () => { puedeCerrar = false; },
       urlPruebas: pruebas && process.env.FARMAHORAS_URL_PRUEBAS,
+      entornoPruebas: pruebas && { FARMAHORAS_CARPETA_PRUEBAS: pruebas, FARMAHORAS_URL_PRUEBAS: process.env.FARMAHORAS_URL_PRUEBAS ?? '' },
     });
     registrar(crearArchivos({
       datos: app.getPath('userData'),
@@ -181,6 +183,8 @@ if (!app.requestSingleInstanceLock()) {
     }), actualizador);
     if (process.platform === 'darwin') ponerMenuMac();
     crearVentana();
+    ventana.webContents.once('did-finish-load', actualizador.abierto);
+    actualizador.vigilar(ventana);
     actualizador.buscar().catch(() => { /* sin internet la app se usa igual */ });
   });
 }

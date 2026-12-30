@@ -17,6 +17,7 @@
       "preload.cjs",
       "archivos.cjs",
       "actualizador.cjs",
+      "cambio-mac.cjs",
       "drive.cjs",
       "web/**/*"
     ],
