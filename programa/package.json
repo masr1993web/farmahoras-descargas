@@ -1,7 +1,7 @@
 {
   "name": "farmahoras",
   "productName": "FarmaHoras",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "description": "Cuadrante anual de turnos para farmacias",
   "author": "FarmaHoras",
@@ -17,6 +17,7 @@
       "preload.cjs",
       "archivos.cjs",
       "actualizador.cjs",
+      "cambio-mac.cjs",
       "drive.cjs",
       "web/**/*"
     ],

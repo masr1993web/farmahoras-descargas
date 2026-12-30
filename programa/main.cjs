@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { crearArchivos } = require('./archivos.cjs');
 const { crearActualizador } = require('./actualizador.cjs');
+const { estrenarLlavero } = require('./cambio-mac.cjs');
 const { buscarDrive } = require('./drive.cjs');
 
 const ORIGEN = 'app://farmahoras';
@@ -100,11 +101,15 @@ function registrar(archivos, actualizador) {
   responder('buscarActualizacion', actualizador.buscar);
   responder('actualizar', actualizador.actualizar);
   // Windows o el Mac guardan la llave: otro usuario del ordenador no puede abrirla.
+  const llavero = process.platform === 'darwin' && app.isPackaged
+    ? estrenarLlavero({ datos: app.getPath('userData'), version: app.getVersion(), olvidarSesion: archivos.borrarSesion }).catch(() => undefined) : null;
   responder('recordarSesion', async (id, clave) => {
+    await llavero;
     if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Este ordenador no deja guardar la sesión de forma segura.');
     await archivos.guardarSesion(id, (await safeStorage.encryptStringAsync(String(clave))).toString('base64'));
   });
   responder('sesionRecordada', async () => {
+    await llavero;
     const guardada = await archivos.leerSesion();
     if (!guardada) return null;
     const { result } = await safeStorage.decryptStringAsync(Buffer.from(guardada.llave, 'base64'));
@@ -173,7 +178,9 @@ if (!app.requestSingleInstanceLock()) {
     const actualizador = crearActualizador({
       avisar: (e) => ventana?.webContents.send('actualizacion', e),
       prepararCierre,
+      cancelarCierre: () => { puedeCerrar = false; },
       urlPruebas: pruebas && process.env.FARMAHORAS_URL_PRUEBAS,
+      entornoPruebas: pruebas && { FARMAHORAS_CARPETA_PRUEBAS: pruebas, FARMAHORAS_URL_PRUEBAS: process.env.FARMAHORAS_URL_PRUEBAS ?? '' },
     });
     registrar(crearArchivos({
       datos: app.getPath('userData'),
@@ -181,6 +188,8 @@ if (!app.requestSingleInstanceLock()) {
     }), actualizador);
     if (process.platform === 'darwin') ponerMenuMac();
     crearVentana();
+    ventana.webContents.once('did-finish-load', actualizador.abierto);
+    actualizador.vigilar(ventana);
     actualizador.buscar().catch(() => { /* sin internet la app se usa igual */ });
   });
 }

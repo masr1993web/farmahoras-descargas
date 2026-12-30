@@ -1,6 +1,6 @@
 /**
  * Prueba real en un Mac: abre el programa instalado, crea una cuenta, comprueba que
- * el aviso de versión nueva lleva a la descarga, que al volver a abrir están los datos y que las copias van a Drive.
+ * avisa de una versión nueva que sale con el programa abierto, que al volver a abrir están los datos y que las copias van a Drive.
  * Uso: node pruebas/mac.cjs <ejecutable dentro de FarmaHoras.app> <captura.png>
  */
 const assert = require('node:assert/strict');
@@ -14,9 +14,10 @@ const [exe, captura] = process.argv.slice(2);
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'farmahoras-'));
 
 (async () => {
+  let publicada = '0.0.1';
   const servidor = http.createServer((req, res) => {
     if (!req.url.startsWith('/latest-mac.yml')) { res.writeHead(404).end(); return; }
-    res.end("version: 99.0.0\nfiles:\n  - url: FarmaHoras-Mac.dmg\n    sha512: x\n    size: 1\npath: FarmaHoras-Mac.dmg\nsha512: x\nreleaseDate: '2027-01-01T00:00:00.000Z'\n");
+    res.end(`version: ${publicada}\nfiles:\n  - url: FarmaHoras-Mac.dmg\n    sha512: x\n    size: 1\npath: FarmaHoras-Mac.dmg\nsha512: x\nreleaseDate: '2027-01-01T00:00:00.000Z'\n`);
   });
   await new Promise((ok) => { servidor.listen(0, '127.0.0.1', ok); });
   const abrir = async () => {
@@ -37,13 +38,32 @@ const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'farmahoras-'));
   await p.getByRole('button', { name: /Cerrar sesión/ }).waitFor();
   console.log('ok: cuenta creada');
 
-  await p.getByText('a la versión 99.0.0').waitFor();
+  // Sale una versión con el programa abierto: la ve al volver a él pasado un rato, y no insiste.
+  const volverPasadaUnaHora = () => app.evaluate(({ BrowserWindow }) => {
+    const ahora = Date.now;
+    Date.now = () => ahora() + 3_600_000;
+    BrowserWindow.getAllWindows()[0].emit('focus');
+  });
+  const aviso = p.getByText('a la versión 99.0.0');
+  await p.waitForTimeout(3000);
+  assert.equal(await aviso.count(), 0);
+  publicada = '99.0.0';
+  await volverPasadaUnaHora();
+  await aviso.waitFor();
   await p.screenshot({ path: captura });
-  await app.evaluate(({ shell }) => { shell.openExternal = async (url) => { globalThis.abierta = url; }; });
-  await p.getByRole('button', { name: 'Descargar', exact: true }).click();
-  await p.waitForTimeout(500);
-  assert.match(await app.evaluate(() => globalThis.abierta), /farmahoras-descargas\/releases\/latest\/download\/FarmaHoras-Mac\.dmg$/);
-  console.log('ok: el aviso de versión nueva abre la descarga');
+  await p.getByRole('button', { name: 'Más tarde' }).click();
+  await volverPasadaUnaHora();
+  await p.waitForTimeout(3000);
+  assert.equal(await aviso.count(), 0);
+  await p.getByRole('button', { name: 'Buscar actualización' }).click();
+  await aviso.waitFor();
+  console.log('ok: avisa de una versión que sale con el programa abierto');
+
+  // La descarga no existe en este servidor.
+  await p.getByRole('button', { name: 'Actualizar ahora' }).click();
+  await p.getByText('Comprueba la conexión a internet').waitFor();
+  await p.getByRole('button', { name: 'Probar otra vez' }).waitFor();
+  console.log('ok: si la descarga falla, lo dice y sigue abierto');
 
   await app.close();
   ({ app, p } = await abrir());
