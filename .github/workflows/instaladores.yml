@@ -22,11 +22,17 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node pruebas/sonda.cjs "$(node -p "require('electron')")" .
+      - name: Preparar
+        run: |
+          node -p "require('electron')"
+          echo "E=$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron" >> "$GITHUB_ENV"
+          mkdir -p ../frontend && cp -R web ../frontend/dist
+      - run: node pruebas/sonda.cjs "$E" .
       - name: Con el cambio
-        run: node pruebas/pdf.cjs "$(node -p "require('electron')")" pdf .
+        if: always()
+        run: node pruebas/pdf.cjs "$E" pdf .
       - name: Sin el cambio
         if: always()
         run: |
-          rm -rf web && mv web-antes web
-          node pruebas/pdf.cjs "$(node -p "require('electron')")" pdf .
+          rm -rf ../frontend/dist && cp -R web-antes ../frontend/dist
+          node pruebas/pdf.cjs "$E" pdf .
