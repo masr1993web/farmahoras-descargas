@@ -56,6 +56,8 @@ jobs:
           if (-not (Test-Path $enlace)) { throw 'Se ha perdido el acceso directo' }
           node pruebas/ordenadores.cjs $destino capturas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node pruebas/pdf.cjs $destino capturas/pdf
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -118,7 +120,7 @@ jobs:
           - { maquina: macos-latest, tipo: arm64 }
           - { maquina: macos-26-intel, tipo: x86_64 }
     runs-on: ${{ matrix.maquina }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -157,8 +159,22 @@ jobs:
           path: programa/prueba-mac
       - name: La misma farmacia en dos ordenadores, y el código del móvil
         run: node pruebas/ordenadores.cjs /Applications/FarmaHoras.app/Contents/MacOS/FarmaHoras capturas
+      - name: Descargar en PDF cada vista del cuadrante, en una sola hoja
+        run: node pruebas/pdf.cjs /Applications/FarmaHoras.app/Contents/MacOS/FarmaHoras capturas/pdf
       - name: Se actualiza solo sin perder datos, y vuelve atrás si la nueva no se abre
         run: node pruebas/mac-actualizar.cjs /Applications/FarmaHoras.app prueba-mac 99.0.0 capturas
+      - name: La versión publicada se actualiza sola a esta
+        run: |
+          curl -fsSL -o anterior.dmg "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/FarmaHoras-Mac.dmg"
+          rm -rf /Applications/FarmaHoras.app
+          hdiutil attach -nobrowse -mountpoint /tmp/anterior anterior.dmg
+          cp -R /tmp/anterior/FarmaHoras.app /Applications/
+          hdiutil detach /tmp/anterior
+          antes=$(plutil -extract CFBundleShortVersionString raw /Applications/FarmaHoras.app/Contents/Info.plist)
+          numero=$(node -p "require('./package.json').version")
+          echo "$antes -> $numero"
+          [ "$antes" != "$numero" ]
+          node pruebas/mac-actualizar.cjs /Applications/FarmaHoras.app mac "$numero" capturas/desde-la-publicada
       - uses: actions/upload-artifact@v4
         if: always()
         with:
